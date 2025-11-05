@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Gestión de Calidad de Software</title>
+    <link rel="stylesheet" href="/static/styles.css" />
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  </head>
+  <body>
+    <header>
+      <h1>Gestión de Calidad de Software (PDCA)</h1>
+      <p>App simple para requisitos, casos de prueba y defectos.</p>
+    </header>
+
+    <section>
+      <h2>Plan (Requisitos)</h2>
+      <form method="post" action="/requisitos" class="card">
+        <label>Título <input name="titulo" required /></label>
+        <label>Descripción <input name="descripcion" /></label>
+        <button type="submit">Agregar requisito</button>
+      </form>
+      <table>
+        <thead>
+          <tr><th>ID</th><th>Título</th><th>Descripción</th><th>Estado</th></tr>
+        </thead>
+        <tbody>
+          {% for r in requisitos %}
+          <tr>
+            <td>{{ r.id }}</td>
+            <td>{{ r.titulo }}</td>
+            <td>{{ r.descripcion }}</td>
+            <td>{{ r.estado }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>Do (Casos de Prueba)</h2>
+      <form method="post" action="/casos" class="card">
+        <label>Título <input name="titulo" required /></label>
+        <label>Pasos <input name="pasos" /></label>
+        <label>Esperado <input name="esperado" /></label>
+        <label>Requisito ID (opcional) <input name="requisito_id" type="number" /></label>
+        <button type="submit">Agregar caso</button>
+      </form>
+      <table>
+        <thead>
+          <tr><th>ID</th><th>Título</th><th>Req</th><th>Resultado</th><th>Acciones</th></tr>
+        </thead>
+        <tbody>
+          {% for c in casos %}
+          <tr>
+            <td>{{ c.id }}</td>
+            <td>{{ c.titulo }}</td>
+            <td>{{ c.requisito_id or '-' }}</td>
+            <td>{{ c.resultado or '-' }}</td>
+            <td>
+              <form method="post" action="/casos/{{ c.id }}/marcar" class="inline">
+                <select name="resultado">
+                  <option value="ok">ok</option>
+                  <option value="falla">falla</option>
+                </select>
+                <button type="submit">Marcar</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>Act (Defectos)</h2>
+      <form method="post" action="/defectos" class="card">
+        <label>Título <input name="titulo" required /></label>
+        <label>Severidad
+          <select name="severidad">
+            <option>bajo</option>
+            <option selected>medio</option>
+            <option>alto</option>
+          </select>
+        </label>
+        <label>Origen tipo (opcional)
+          <select name="origen_tipo">
+            <option value="">-</option>
+            <option value="requisito">requisito</option>
+            <option value="caso">caso</option>
+          </select>
+        </label>
+        <label>Origen ID (opcional)
+          <input name="origen_id" type="number" />
+        </label>
+        <button type="submit">Reportar defecto</button>
+      </form>
+      <table>
+        <thead>
+          <tr><th>ID</th><th>Título</th><th>Severidad</th><th>Estado</th><th>Acciones</th></tr>
+        </thead>
+        <tbody>
+          {% for d in defectos %}
+          <tr>
+            <td>{{ d.id }}</td>
+            <td>{{ d.titulo }}</td>
+            <td>{{ d.severidad }}</td>
+            <td>{{ d.estado }}</td>
+            <td>
+              {% if d.estado != 'resuelto' %}
+              <form method="post" action="/defectos/{{ d.id }}/resolver" class="inline">
+                <button type="submit">Resolver</button>
+              </form>
+              {% else %}-{% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>Métricas (PDCA)</h2>
+      <div class="metrics">
+        <div class="card">
+          <h3>Plan</h3>
+          <p>Requisitos: <strong>{{ metrics.plan.requisitos }}</strong></p>
+        </div>
+        <div class="card">
+          <h3>Do</h3>
+          <p>Casos: <strong>{{ metrics.do.casos }}</strong></p>
+        </div>
+        <div class="card">
+          <h3>Check</h3>
+          <p>Pasados: <strong>{{ metrics.check.pasados }}</strong></p>
+          <p>Fallados: <strong>{{ metrics.check.fallados }}</strong></p>
+        </div>
+        <div class="card">
+          <h3>Act</h3>
+          <p>Defectos abiertos: <strong>{{ metrics.act.defectos_abiertos }}</strong></p>
+          <p>Defectos resueltos: <strong>{{ metrics.act.defectos_resueltos }}</strong></p>
+        </div>
+      </div>
+      <div class="charts">
+        <div class="chart-card">
+          <h3>Resumen PDCA</h3>
+          <canvas id="pdcaBar"></canvas>
+        </div>
+        <div class="chart-card">
+          <h3>Resultados de Pruebas (Check)</h3>
+          <canvas id="checkPie"></canvas>
+        </div>
+        <div class="chart-card">
+          <h3>Estado de Defectos (Act)</h3>
+          <canvas id="actPie"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      <p>UNSA-EPIS | Calidad de Software | Proyecto Grupal 2</p>
+    </footer>
+    <script>
+      const METRICS = {{ metrics | tojson }};
+      // Colores
+      const COLORS = {
+        text: '#111827',
+        bar: '#2563eb',
+        ok: '#10b981',
+        fail: '#ef4444',
+        open: '#f59e0b',
+        resolved: '#6366f1'
+      };
+
+      // Bar: PDCA resumido
+      const pdcaBarCtx = document.getElementById('pdcaBar');
+      new Chart(pdcaBarCtx, {
+        type: 'bar',
+        data: {
+          labels: ['Plan', 'Do', 'Check OK', 'Check Falla', 'Act Abiertos', 'Act Resueltos'],
+          datasets: [{
+            label: 'Conteos',
+            backgroundColor: [
+              COLORS.bar,
+              COLORS.bar,
+              COLORS.ok,
+              COLORS.fail,
+              COLORS.open,
+              COLORS.resolved
+            ],
+            data: [
+              METRICS.plan.requisitos,
+              METRICS.do.casos,
+              METRICS.check.pasados,
+              METRICS.check.fallados,
+              METRICS.act.defectos_abiertos,
+              METRICS.act.defectos_resueltos
+            ],
+          }]
+        },
+        options: {
+          responsive: true,
+          plugins: { legend: { display: false } },
+          scales: { y: { beginAtZero: true } }
+        }
+      });
+
+      // Pie: Check
+      const checkPieCtx = document.getElementById('checkPie');
+      new Chart(checkPieCtx, {
+        type: 'pie',
+        data: {
+          labels: ['Pasados', 'Fallados'],
+          datasets: [{
+            data: [METRICS.check.pasados, METRICS.check.fallados],
+            backgroundColor: [COLORS.ok, COLORS.fail]
+          }]
+        },
+        options: { responsive: true }
+      });
+
+      // Pie: Act
+      const actPieCtx = document.getElementById('actPie');
+      new Chart(actPieCtx, {
+        type: 'pie',
+        data: {
+          labels: ['Abiertos', 'Resueltos'],
+          datasets: [{
+            data: [METRICS.act.defectos_abiertos, METRICS.act.defectos_resueltos],
+            backgroundColor: [COLORS.open, COLORS.resolved]
+          }]
+        },
+        options: { responsive: true }
+      });
+    </script>
+  </body>
+  </html>
